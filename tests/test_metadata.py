@@ -1,3 +1,5 @@
+import copy
+
 import mutagen.id3 as id3
 from mutagen.flac import FLAC
 
@@ -27,6 +29,65 @@ def test_dedupe_credits_keeps_first_spelling():
     assert downloader._dedupe_credits(
         ["João Gilberto", "Joao Gilberto", "JOAO GILBERTO", "Ana Carolina"]
     ) == ["João Gilberto", "Ana Carolina"]
+
+
+def test_normalize_credit_title_cases_uppercase_names():
+    assert downloader._normalize_credit("JOAO GILBERTO") == "Joao Gilberto"
+    assert downloader._normalize_credit("JOÃO GILBERTO") == "João Gilberto"
+    assert downloader._normalize_credit("  João   Gilberto ") == "João Gilberto"
+    assert downloader._normalize_credit("João Gilberto") == "João Gilberto"
+
+
+def test_dedupe_credits_prefers_accented_spelling():
+    assert downloader._dedupe_credits(
+        ["Joao Gilberto", "João Gilberto"]
+    ) == ["João Gilberto"]
+    assert downloader._dedupe_credits(
+        ["João Gilberto", "Joao Gilberto"]
+    ) == ["João Gilberto"]
+    assert downloader._dedupe_credits(["JOAO GILBERTO"]) == ["Joao Gilberto"]
+    assert downloader._dedupe_credits(
+        ["Patricia Hora", "Patrícia Hora", "Ana Carolina"]
+    ) == ["Patrícia Hora", "Ana Carolina"]
+
+
+def test_get_artists_and_composers_normalize_uppercase_and_accents():
+    track = {
+        "performer": {"name": "JOAO GILBERTO"},
+        "performers": (
+            "João Gilberto, MainArtist - "
+            "Antônio Carlos Jobim, Composer"
+        ),
+        "composer": {"name": "ANTONIO CARLOS JOBIM"},
+    }
+
+    assert downloader._get_artists(track, {}, False) == "João Gilberto"
+    assert downloader._get_composers(track, {}, False) == (
+        "Antônio Carlos Jobim"
+    )
+
+
+def test_various_artists_album_artist_skips_other_artists(album_meta, track_meta):
+    meta = copy.deepcopy(album_meta)
+    for name in ("Various Artists", "VARIOUS ARTISTS"):
+        meta["artist"]["name"] = name
+        for track in meta["tracks"]["items"]:
+            assert downloader._get_album_artists(track, meta, False) == (
+                "Various Artists"
+            )
+
+    track = copy.deepcopy(track_meta)
+    track["album"]["artist"]["name"] = "Various Artists"
+    assert downloader._get_album_artists(track, track, True) == "Various Artists"
+
+
+def test_album_artists_normalize_uppercase_album_artist(album_meta):
+    meta = copy.deepcopy(album_meta)
+    meta["artist"]["name"] = "GRUPO FUNDO DE QUINTAL"
+
+    assert downloader._get_album_artists(
+        meta["tracks"]["items"][0], meta, False
+    ) == "Grupo Fundo De Quintal, Arlindo Cruz, Patrícia Hora"
 
 
 def test_get_artists_dedupes_normalized_credits(album_meta):

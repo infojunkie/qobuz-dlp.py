@@ -820,18 +820,41 @@ def _parse_performers(item):
     return parsed
 
 
+def _normalize_credit(name):
+    """Normalize a credit spelling: collapse whitespace and title-case all-caps."""
+    name = " ".join(str(name).split())
+    if name.isupper():
+        name = name.title()
+    return name
+
+
+def _accent_score(name):
+    """Count combining accents in *name* to prefer accented spellings."""
+    return sum(
+        1
+        for ch in unicodedata.normalize("NFD", name)
+        if unicodedata.combining(ch)
+    )
+
+
 def _dedupe_credits(names):
-    """Drop duplicate credits, comparing normalized names; keep first spelling."""
+    """Normalize and dedupe credits, preferring accented spellings."""
     result = []
-    seen = set()
-    for name in names:
-        if not name:
+    indexes = {}
+    for raw_name in names:
+        if not raw_name:
             continue
+        name = _normalize_credit(raw_name)
         key = _credit_key(name)
-        if not key or key in seen:
+        if not key:
             continue
-        seen.add(key)
-        result.append(name)
+        if key not in indexes:
+            indexes[key] = len(result)
+            result.append(name)
+            continue
+        index = indexes[key]
+        if _accent_score(name) > _accent_score(result[index]):
+            result[index] = name
     return result
 
 
@@ -882,6 +905,10 @@ def _get_album_artists(track, album, is_track):
         album_artist = (album.get("artist") or {}).get("name", "")
         sources = [album]
         sources.extend((album.get("tracks") or {}).get("items") or [])
+
+    album_artist = _normalize_credit(album_artist)
+    if _credit_key(album_artist) == "various artists":
+        return album_artist
 
     main_artists = [
         name
