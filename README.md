@@ -9,15 +9,15 @@ This is a fork of the [original repo which has gone unmaintained](https://github
 
 * Download FLAC and MP3 files from Qobuz
 * Explore and download music directly from your terminal with **interactive** or **lucky** mode
+* Watch the clipboard with **clip** mode
 * Download albums, tracks, artists, playlists and labels with **download** mode
 * Download music from last.fm playlists (Spotify, Apple Music and Youtube playlists are also supported through this method)
-* Queue support on **interactive** mode
+* Queue support on **interactive** and **clip** mode
 * Effective duplicate handling with own portable database
 * Support for albums with multiple discs
 * Support for M3U playlists
 * Downloads URLs from text file
 * Extended tags
-* And more
 
 ## Getting started
 
@@ -49,10 +49,12 @@ commands:
   run qobuz-dlp <command> --help for more info
   (e.g. qobuz-dlp fun --help)
 
-  {fun,dl,lucky}
+  {fun,dl,lucky,clip,tag}
     fun              interactive mode
     dl               input mode
     lucky            lucky mode
+    clip             clipboard mode
+    tag              re-tag mode
 ```
 
 ## Examples
@@ -132,6 +134,28 @@ qobuz-dlp lucky jay z story of oj --type track --no-cover
 
 Run `qobuz-dlp lucky --help` for more info.
 
+### Clipboard mode
+Watch the system clipboard and download Qobuz links as they appear
+```bash
+qobuz-dlp clip
+```
+When text containing a handled Qobuz URL (album, track, artist, playlist or label) is on the clipboard — at startup or after the clipboard changes — the URL is downloaded with the configured options. Links copied while a download is in progress are queued and processed afterwards. Each URL is downloaded only once per run. Press Ctrl-C to exit. On Linux, install `xclip` or `xsel` for clipboard access.
+
+Run `qobuz-dlp clip --help` for more info.
+
+### Re-tag mode
+Re-tag an existing album directory using its Qobuz album URL
+```bash
+qobuz-dlp tag https://play.qobuz.com/album/qxjbxh1dc3xyb
+```
+Re-tag an album directory at a custom location
+```bash
+qobuz-dlp tag https://play.qobuz.com/album/qxjbxh1dc3xyb "/path/to/album folder"
+```
+`tag` rewrites the embedded tags of existing `.flac`/`.mp3` files from Qobuz album metadata without downloading audio or renaming files. Like `dl`, `-d/--directory` is the download root under which the album folder is derived from `folder_format`; pass the optional `DIRECTORY` argument to point directly at a specific album directory instead. Use `-e/--embed-art` to embed an existing `cover.jpg`.
+
+Run `qobuz-dlp tag --help` for more info.
+
 ### Other
 Reset your config file
 ```bash
@@ -143,6 +167,8 @@ By default, `qobuz-dlp` will skip already downloaded items by ID with the messag
 ## Development
 - Install [`poetry`](https://python-poetry.org/docs/#installation)
 - `poetry install && poetry build && pip install .`
+- Run the tests: `poetry run pytest`
+- Run the linter: `poetry run ruff check src tests`
 
 ```python
 import logging
