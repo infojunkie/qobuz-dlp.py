@@ -255,6 +255,10 @@ class Download:
 
         # Determine the filename
         track_title = track_metadata.get("title")
+        featured = _get_featured_artists(
+            track_metadata, album_or_track_metadata, is_track
+        )
+        track_title = _append_featured_artists(track_title, featured)
         artist = _safe_get(track_metadata, "performer", "name")
         filename_attr = self._get_filename_attr(artist, track_metadata, track_title)
 
@@ -624,7 +628,7 @@ def _detect_file_format(directory):
     return "Unknown"
 
 
-def _find_track_file(directory, track, track_format, used):
+def _find_track_file(directory, track, album, track_format, used):
     """Find the audio file for *track* in *directory*.
 
     Prefers the exact filename implied by *track_format* (with the same
@@ -632,6 +636,8 @@ def _find_track_file(directory, track, track_format, used):
     file whose name starts with the track number.
     """
     track_title = track.get("title")
+    featured = _get_featured_artists(track, album, False)
+    track_title = _append_featured_artists(track_title, featured)
     artist = _safe_get(track, "performer", "name")
     filename_attr = Download._get_filename_attr(artist, track, track_title)
     formatted_path = sanitize_filename(track_format.format(**filename_attr))
@@ -704,7 +710,7 @@ def retag_album(meta, dirn, track_format=DEFAULT_TRACK, embed_art=False):
             continue
 
         used = used_by_dir.setdefault(disc_dir, set())
-        track_file = _find_track_file(disc_dir, track, track_format, used)
+        track_file = _find_track_file(disc_dir, track, meta, track_format, used)
         if not track_file:
             logger.warning(
                 f"{YELLOW}No file found for track {track.get('track_number')} "
@@ -805,6 +811,20 @@ def _credit_key(name):
     return " ".join(stripped.casefold().split())
 
 
+ROLE_ALIASES = {
+    "mainartist": "MainArtist",
+    "featuredartist": "FeaturedArtist",
+    "composer": "Composer",
+    "composerlyricist": "ComposerLyricist",
+}
+
+
+def _map_role(role):
+    """Map Qobuz role spellings (e.g. ``main-artist``) to canonical roles."""
+    key = re.sub(r"[^a-z0-9]", "", str(role).casefold())
+    return ROLE_ALIASES.get(key, str(role).strip())
+
+
 def _parse_performers(item):
     """Parse Qobuz's ``performers`` string into ``(name, roles)`` pairs.
 
@@ -816,8 +836,27 @@ def _parse_performers(item):
     for entry in performers.split(" - "):
         tokens = [token.strip() for token in entry.split(",") if token.strip()]
         if tokens:
-            parsed.append((tokens[0], tokens[1:]))
+            parsed.append((tokens[0], [_map_role(role) for role in tokens[1:]]))
     return parsed
+
+
+def _parse_artists(item):
+    """Parse Qobuz's ``artists`` array into ``(name, roles)`` pairs."""
+    parsed = []
+    for artist in (item or {}).get("artists") or []:
+        if not isinstance(artist, dict):
+            continue
+        name = artist.get("name") or ""
+        if not name:
+            continue
+        roles = [_map_role(role) for role in (artist.get("roles") or [])]
+        parsed.append((name, roles))
+    return parsed
+
+
+def _parse_credit_entries(item):
+    """Return role-tagged credits from both ``performers`` and ``artists``."""
+    return _parse_performers(item) + _parse_artists(item)
 
 
 def _normalize_credit(name):
@@ -859,36 +898,40 @@ def _dedupe_credits(names):
 
 
 def _get_artists(track, album, is_track):
+    album_source = (track.get("album") if is_track else album) or {}
     artist = (track.get("performer") or {}).get("name", "")  # TRACK ARTIST
     if not artist:
-        if is_track:
-            artist = ((track.get("album") or {}).get("artist") or {}).get(
-                "name", ""
-            )  # ALBUM ARTIST
-        else:
-            artist = (album.get("artist") or {}).get("name", "")
+        artist = (album_source.get("artist") or {}).get("name", "")
+
+    sources = [track]
+    album_artist = (album_source.get("artist") or {}).get("name", "")
+    if _credit_key(album_artist) != "various artists":
+        sources.append(album_source)
 
     extras = [
         name
-        for name, roles in _parse_performers(track)
+        for source in sources
+        for name, roles in _parse_credit_entries(source)
         if "MainArtist" in roles or "FeaturedArtist" in roles
     ]
     return ", ".join(_dedupe_credits([artist] + extras))
 
 
 def _get_composers(track, album, is_track):
+    album_source = (track.get("album") if is_track else album) or {}
     composer = (track.get("composer") or {}).get("name", "")  # TRACK COMPOSER
     if not composer:
-        if is_track:
-            composer = ((track.get("album") or {}).get("composer") or {}).get(
-                "name", ""
-            )  # ALBUM COMPOSER
-        else:
-            composer = (album.get("composer") or {}).get("name", "")
+        composer = (album_source.get("composer") or {}).get("name", "")
+
+    sources = [track]
+    album_artist = (album_source.get("artist") or {}).get("name", "")
+    if _credit_key(album_artist) != "various artists":
+        sources.append(album_source)
 
     extras = [
         name
-        for name, roles in _parse_performers(track)
+        for source in sources
+        for name, roles in _parse_credit_entries(source)
         if "Composer" in roles or "ComposerLyricist" in roles
     ]
     return ", ".join(_dedupe_credits([composer] + extras))
@@ -902,9 +945,10 @@ def _get_album_artists(track, album, is_track):
         sources = [track, album_summary]
         sources.extend((album_summary.get("tracks") or {}).get("items") or [])
     else:
-        album_artist = (album.get("artist") or {}).get("name", "")
-        sources = [album]
-        sources.extend((album.get("tracks") or {}).get("items") or [])
+        album_source = album or {}
+        album_artist = (album_source.get("artist") or {}).get("name", "")
+        sources = [album_source]
+        sources.extend((album_source.get("tracks") or {}).get("items") or [])
 
     album_artist = _normalize_credit(album_artist)
     if _credit_key(album_artist) == "various artists":
@@ -913,10 +957,32 @@ def _get_album_artists(track, album, is_track):
     main_artists = [
         name
         for source in sources
-        for name, roles in _parse_performers(source)
+        for name, roles in _parse_credit_entries(source)
         if "MainArtist" in roles
     ]
     return ", ".join(_dedupe_credits([album_artist] + main_artists))
+
+
+def _get_featured_artists(track, album, is_track):
+    """Return normalized, deduped FeaturedArtist names for a track."""
+    album_source = (track.get("album") if is_track else album) or {}
+    sources = [track]
+    album_artist = (album_source.get("artist") or {}).get("name", "")
+    if _credit_key(album_artist) != "various artists":
+        sources.append(album_source)
+    featured = [
+        name
+        for source in sources
+        for name, roles in _parse_credit_entries(source)
+        if "FeaturedArtist" in roles
+    ]
+    return _dedupe_credits(featured)
+
+
+def _append_featured_artists(title, featured):
+    if not featured:
+        return title
+    return f"{title} feat. {', '.join(featured)}"
 
 
 def _build_tags(track, album, is_track):
@@ -936,7 +1002,10 @@ def _build_tags(track, album, is_track):
         track_total = str(album["tracks_count"])
 
     return {
-        "title": _get_title(track, include_work=True),
+        "title": _append_featured_artists(
+            _get_title(track, include_work=True),
+            _get_featured_artists(track, album, is_track),
+        ),
         "artist": _get_artists(track, album, is_track),
         "albumartist": _get_album_artists(track, album, is_track),
         "composer": _get_composers(track, album, is_track),

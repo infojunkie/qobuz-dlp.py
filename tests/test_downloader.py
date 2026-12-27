@@ -139,12 +139,15 @@ def test_download_release_from_fixture_without_network(
     )
     assert dirn.is_dir()
     assert sorted(path.name for path in dirn.iterdir()) == [
-        "01. Nosso Fogo.flac",
-        "02. O Samba Continua.flac",
-        "03. Casa de Samba.flac",
+        "01. Nosso Fogo feat. João Gilberto.flac",
+        "02. O Samba Continua feat. Zeca Pagodinho.flac",
+        "03. Casa de Samba feat. Ana Carolina.flac",
     ]
-    audio = FLAC(str(dirn / "01. Nosso Fogo.flac"))
-    assert audio["ARTIST"][0] == "Grupo Fundo De Quintal, João Gilberto"
+    audio = FLAC(str(dirn / "01. Nosso Fogo feat. João Gilberto.flac"))
+    assert audio["TITLE"][0] == "Nosso Fogo feat. João Gilberto"
+    assert audio["ARTIST"][0] == (
+        "Grupo Fundo De Quintal, João Gilberto, Arlindo Cruz, Patrícia Hora"
+    )
     assert audio["ALBUMARTIST"][0] == (
         "Grupo Fundo De Quintal, Arlindo Cruz, Patrícia Hora"
     )

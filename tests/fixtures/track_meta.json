@@ -30,6 +30,36 @@
       "id": 101,
       "name": "Grupo Fundo De Quintal"
     },
+    "artists": [
+      {
+        "id": 101,
+        "name": "Grupo Fundo De Quintal",
+        "roles": [
+          "main-artist"
+        ]
+      },
+      {
+        "id": 102,
+        "name": "Arlindo Cruz",
+        "roles": [
+          "main-artist"
+        ]
+      },
+      {
+        "id": 103,
+        "name": "Patrícia Hora",
+        "roles": [
+          "main-artist"
+        ]
+      },
+      {
+        "id": 201,
+        "name": "Antônio Carlos Jobim",
+        "roles": [
+          "composer"
+        ]
+      }
+    ],
     "composer": {
       "id": 201,
       "name": "Antônio Carlos Jobim"

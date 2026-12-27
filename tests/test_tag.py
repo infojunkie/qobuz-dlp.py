@@ -12,14 +12,20 @@ from qobuz_dl.core import QobuzDL
 ALBUM_URL = "https://play.qobuz.com/album/fixturealbum1"
 EXPECTED_ALBUMARTIST = "Grupo Fundo De Quintal, Arlindo Cruz, Patrícia Hora"
 EXPECTED_ARTISTS = [
-    "Grupo Fundo De Quintal, João Gilberto",
-    "Arlindo Cruz, Grupo Fundo de Quintal, Zeca Pagodinho",
-    "Patrícia Hora, Ana Carolina",
+    "Grupo Fundo De Quintal, João Gilberto, Arlindo Cruz, Patrícia Hora",
+    "Arlindo Cruz, Grupo Fundo de Quintal, Zeca Pagodinho, Patrícia Hora",
+    "Patrícia Hora, Ana Carolina, Grupo Fundo De Quintal, Arlindo Cruz",
 ]
+EXPECTED_TITLES = {
+    1: "Nosso Fogo feat. João Gilberto",
+    2: "O Samba Continua feat. Zeca Pagodinho",
+    3: "Casa de Samba feat. Ana Carolina",
+}
 
 
 def _track_filename(track, extension=".flac"):
-    return f"{track['track_number']:02}. {track['title']}{extension}"
+    title = EXPECTED_TITLES[track["track_number"]]
+    return f"{track['track_number']:02}. {title}{extension}"
 
 
 def _create_album_dir(
@@ -61,7 +67,7 @@ def test_retag_album_tags_flac_files_in_place(
     ):
         path = os.path.join(dirn, _track_filename(track))
         audio = FLAC(path)
-        assert audio["TITLE"][0] == track["title"]
+        assert audio["TITLE"][0] == EXPECTED_TITLES[track["track_number"]]
         assert audio["ARTIST"][0] == expected_artist
         assert audio["ALBUMARTIST"][0] == EXPECTED_ALBUMARTIST
         assert audio["ALBUM"][0] == "Nosso Fogo (Ao Vivo)"
@@ -79,6 +85,7 @@ def test_retag_album_tags_mp3_files_in_place(
     assert (tagged, skipped) == (3, 0)
     path = os.path.join(dirn, _track_filename(album_meta["tracks"]["items"][0], ".mp3"))
     audio = id3.ID3(path)
+    assert audio["TIT2"].text[0] == EXPECTED_TITLES[1]
     assert audio["TPE1"].text[0] == EXPECTED_ARTISTS[0]
     assert audio["TPE2"].text[0] == EXPECTED_ALBUMARTIST
 
@@ -96,7 +103,7 @@ def test_retag_album_falls_back_to_track_number_prefix(
 
     assert (tagged, skipped) == (3, 0)
     audio = FLAC(os.path.join(dirn, "02 Another Name.flac"))
-    assert audio["TITLE"][0] == "O Samba Continua"
+    assert audio["TITLE"][0] == "O Samba Continua feat. Zeca Pagodinho"
 
 
 def test_retag_album_skips_missing_tracks(tmp_path, album_meta, make_audio_file):
